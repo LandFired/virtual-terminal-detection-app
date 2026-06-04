@@ -1,0 +1,72 @@
+### Android / Gradle / Android Studio
+
+# Built application files
+*.apk
+*.ap_
+
+# ART/Dalvik
+*.dex
+
+# Java/Kotlin class files
+*.class
+
+# Generated files
+bin/
+gen/
+out/
+
+# Gradle
+.gradle/
+build/
+**/build/
+
+# Local configuration
+local.properties
+
+# Logs
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+!.idea/codeStyles/
+!.idea/icon.png
+!.idea/icon_dark.png
+!.idea/inspectionProfiles/
+!.idea/runConfigurations/
+!.idea/scopes/
+!.idea/vcs.xml
+!.idea/misc.xml
+!.idea/gradle.xml
+!.idea/compiler.xml
+!.idea/jarRepositories.xml
+
+# Navigation editor temp files
+.idea/navEditor.xml
+
+# Android Studio captures
+captures/
+
+# External native build folder generated in Android Studio
+.externalNativeBuild/
+.cxx/
+
+# Keystore files
+*.jks
+*.keystore
+
+# Google Services (optional)
+google-services.json
+
+# macOS / Windows
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# NDK
+obj/

@@ -1,0 +1,531 @@
+openapi: 3.0.3
+info:
+  title: 传感器测试应用 API
+  description: |
+    Android传感器测试应用的后端API规范，支持磁传感器和振动传感器数据的上传、配置获取和数据可视化功能。
+    
+    ## 功能概述
+    - 磁传感器数据采集与分析
+    - 振动传感器数据采集与分析
+    - 测试配置管理
+    - 数据可视化图表生成
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@example.com
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+
+servers:
+  - url: http://8.134.168.74:8080
+    description: 生产环境服务器
+
+tags:
+  - name: magnetic
+    description: 磁传感器相关接口
+  - name: vibration
+    description: 振动传感器相关接口
+  - name: auth
+    description: 设备认证相关接口
+
+paths:
+  /magnetic/upload_data:
+    post:
+      tags:
+        - magnetic
+      summary: 上传磁传感器数据
+      description: |
+        上传磁传感器采集的CSV数据文件到服务器进行分析和存储。
+        
+        CSV文件格式：
+        - 包含时间戳、磁场强度（X/Y/Z轴）等数据
+        - 采样率信息
+        - 测试轮次信息
+      operationId: uploadMagneticData
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+                - device_info
+                - test_round
+                - sampling_rate
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 磁传感器数据CSV文件
+                device_info:
+                  type: string
+                  description: 设备信息（制造商、型号、Android版本）
+                  example: "Samsung Galaxy S21 (Android 11)"
+                test_round:
+                  type: integer
+                  description: 测试轮次编号
+                  example: 1
+                sampling_rate:
+                  type: number
+                  format: float
+                  description: 传感器采样率（Hz）
+                  example: 100.0
+      responses:
+        '200':
+          description: 数据上传成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: 磁传感器数据上传成功
+                  data_id:
+                    type: string
+                    description: 数据存储ID
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /magnetic/get_tasks:
+    get:
+      tags:
+        - magnetic
+      summary: 获取磁传感器测试配置
+      description: |
+        获取服务器配置的磁传感器测试参数，包括：
+        - 原子时间（atom_time）：每个任务的执行时间
+        - 总时长（total_duration）：整个测试的持续时间
+        - 任务1序列（task1）：第一组CPU任务的线程数序列
+        - 任务2序列（task2）：第二组CPU任务的线程数序列
+        - 任务顺序（task_seq）：任务执行顺序（1表示执行task1，2表示执行task2）
+      operationId: getMagneticTasks
+      responses:
+        '200':
+          description: 配置获取成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  atom_time:
+                    type: integer
+                    description: 原子时间（毫秒）
+                    example: 1000
+                  total_duration:
+                    type: integer
+                    description: 总测试时长（毫秒）
+                    example: 30000
+                  task1:
+                    type: array
+                    description: 任务1的线程数序列
+                    items:
+                      type: integer
+                    example: [1, 2, 3, 4, 5]
+                  task2:
+                    type: array
+                    description: 任务2的线程数序列
+                    items:
+                      type: integer
+                    example: [2, 4, 6, 8, 10]
+                  task_seq:
+                    type: array
+                    description: 任务执行顺序（1或2）
+                    items:
+                      type: integer
+                    example: [1, 2, 1, 2, 1]
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/get_result:
+    get:
+      tags:
+        - auth
+      summary: 获取验证结果（轮询）
+      description: |
+        在所有测试完成并上传数据后，客户端会自动调用此接口获取服务器端的验证结果。
+        
+        调用时机：
+        - 当所有测试（磁传感器测试和振动传感器测试）都完成且数据已上传后
+        - 客户端会自动发送验证请求，无需用户手动触发
+
+        服务端响应为纯文本（text/plain），仅有两种可能：
+        - `processing`：仍在处理中，客户端应延迟后重试
+        - `<device_model>`：最终结果，一个设备型号字符串（如 "Pixel 7"）
+
+        客户端轮询策略：当收到 `processing` 时延迟约2.5秒重试，最多30次。
+      operationId: getAuthResult
+      parameters:
+        - name: device_info
+          in: query
+          required: true
+          description: 设备信息（制造商、型号、Android版本），需要URL编码
+          schema:
+            type: string
+          example: "Samsung%20Galaxy%20S21%20(Android%2011)"
+        - name: test_round
+          in: query
+          required: true
+          description: 测试轮次编号
+          schema:
+            type: integer
+          example: 1
+      responses:
+        '200':
+          description: 获取成功（纯文本）
+          content:
+            text/plain:
+              schema:
+                type: string
+                description: |
+                  返回 `processing` 或一个设备型号字符串。
+              examples:
+                processing:
+                  summary: 处理中
+                  value: processing
+                device_model:
+                  summary: 最终结果（设备型号）
+                  value: "Pixel 7"
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                status: error
+                message: "缺少必需参数：device_info"
+                code: "MISSING_PARAMETER"
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /vibration/upload_data:
+    post:
+      tags:
+        - vibration
+      summary: 上传振动传感器数据
+      description: |
+        上传振动传感器（加速度传感器）采集的CSV数据文件到服务器进行分析和存储。
+        
+        CSV文件格式：
+        - 包含时间戳、加速度（X/Y/Z轴）等数据
+        - 采样率信息
+        - 测试轮次信息
+      operationId: uploadVibrationData
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+                - file
+                - device_info
+                - test_round
+                - sampling_rate
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: 振动传感器数据CSV文件
+                device_info:
+                  type: string
+                  description: 设备信息（制造商、型号、Android版本）
+                  example: "Samsung Galaxy S21 (Android 11)"
+                test_round:
+                  type: integer
+                  description: 测试轮次编号
+                  example: 1
+                sampling_rate:
+                  type: number
+                  format: float
+                  description: 传感器采样率（Hz）
+                  example: 100.0
+      responses:
+        '200':
+          description: 数据上传成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: 振动传感器数据上传成功
+
+                  data_id:
+                    type: string
+                    description: 数据存储ID
+        '400':
+          description: 请求参数错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /vibration/get_sequences:
+    get:
+      tags:
+        - vibration
+      summary: 获取振动传感器测试配置
+      description: |
+        获取服务器配置的振动序列参数。
+        
+        振动序列说明：
+        - 0：不振动
+        - 1：振动
+        - 序列中的每个数字代表一个振动周期的状态
+      operationId: getVibrationSequences
+      responses:
+        '200':
+          description: 配置获取成功
+          content:
+            application/json:
+              schema:
+                type: array
+                description: 振动序列数组（0表示不振动，1表示振动）
+                items:
+                  type: integer
+                  enum: [0, 1]
+                example: [1, 0, 1, 0, 1, 0, 1, 0]
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /magnetic/plot_latest:
+    get:
+      tags:
+        - magnetic
+      summary: 获取最新磁传感器数据可视化图表
+      description: |
+        获取最新磁传感器数据可视化图表图片。
+
+        说明：当前 Android 客户端直接调用 `/magnetic/plot_latest`，不携带任何查询参数。
+        如果服务端支持按设备/轮次查询，可通过可选参数传入。
+        
+        图表通常包括：
+        - 磁场强度随时间变化曲线（X/Y/Z轴）
+        - 采样率统计信息
+        - 测试时间范围
+      operationId: getMagneticPlotLatest
+      parameters:
+        - name: device_info
+          in: query
+          required: false
+          description: 设备信息（制造商、型号、Android版本），需要URL编码；不传则返回服务端记录的最新图表
+          schema:
+            type: string
+          example: "Samsung%20Galaxy%20S21%20(Android%2011)"
+        - name: test_round
+          in: query
+          required: false
+          description: 测试轮次编号；不传则返回最新轮次图表
+          schema:
+            type: integer
+          example: 1
+      responses:
+        '200':
+          description: 图表获取成功
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+                description: PNG格式的可视化图表
+        '404':
+          description: 未找到对应的测试数据或图表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                status: error
+                message: "未找到对应测试轮次的磁传感器数据"
+                code: "DATA_NOT_FOUND"
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /vibration/plot_latest:
+    get:
+      tags:
+        - vibration
+      summary: 获取最新振动传感器数据可视化图表
+      description: |
+        获取最新振动传感器数据可视化图表图片。
+
+        说明：当前 Android 客户端直接调用 `/vibration/plot_latest`，不携带任何查询参数。
+        如果服务端支持按设备/轮次查询，可通过可选参数传入。
+        
+        图表通常包括：
+        - 加速度随时间变化曲线（X/Y/Z轴）
+        - 振动序列标注
+        - 采样率统计信息
+        - 测试时间范围
+      operationId: getVibrationPlotLatest
+      parameters:
+        - name: device_info
+          in: query
+          required: false
+          description: 设备信息（制造商、型号、Android版本），需要URL编码；不传则返回服务端记录的最新图表
+          schema:
+            type: string
+          example: "Samsung%20Galaxy%20S21%20(Android%2011)"
+        - name: test_round
+          in: query
+          required: false
+          description: 测试轮次编号；不传则返回最新轮次图表
+          schema:
+            type: integer
+          example: 1
+      responses:
+        '200':
+          description: 图表获取成功
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+                description: PNG格式的可视化图表
+        '404':
+          description: 未找到对应的测试数据或图表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                status: error
+                message: "未找到对应测试轮次的振动传感器数据"
+                code: "DATA_NOT_FOUND"
+        '500':
+          description: 服务器内部错误
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  schemas:
+    Error:
+      type: object
+      properties:
+        status:
+          type: string
+          example: error
+        message:
+          type: string
+          description: 错误详细信息
+          example: 参数验证失败
+        code:
+          type: string
+          description: 错误代码
+          example: VALIDATION_ERROR
+      required:
+        - status
+        - message
+
+    MagneticTestConfig:
+      type: object
+      description: 磁传感器测试配置
+      properties:
+        atom_time:
+          type: integer
+          description: 原子时间（毫秒）
+          minimum: 100
+          maximum: 10000
+          example: 1000
+        total_duration:
+          type: integer
+          description: 总测试时长（毫秒）
+          minimum: 1000
+          maximum: 300000
+          example: 30000
+        task1:
+          type: array
+          description: 任务1的线程数序列
+          items:
+            type: integer
+            minimum: 0
+            maximum: 100
+          example: [1, 2, 3, 4, 5]
+        task2:
+          type: array
+          description: 任务2的线程数序列
+          items:
+            type: integer
+            minimum: 0
+            maximum: 100
+          example: [2, 4, 6, 8, 10]
+        task_seq:
+          type: array
+          description: 任务执行顺序（1或2）
+          items:
+            type: integer
+            enum: [1, 2]
+          example: [1, 2, 1, 2, 1]
+      required:
+        - atom_time
+        - total_duration
+        - task1
+        - task2
+        - task_seq
+
+    VibrationSequence:
+      type: array
+      description: 振动序列配置（0表示不振动，1表示振动）
+      items:
+        type: integer
+        enum: [0, 1]
+      example: [1, 0, 1, 0, 1, 0, 1, 0]
+
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API密钥认证（如果需要）
+
+# 如果需要API认证，可以取消下面的注释
+# security:
+#   - ApiKeyAuth: []
